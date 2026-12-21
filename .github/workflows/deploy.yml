@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
   schedule:
-    # Rebuild daily (05:00 UTC) so new Facebook reviews are picked up
-    - cron: '0 5 * * *'
+    # Rebuild every 10 days (05:00 UTC on the 1st, 11th, 21st and 31st)
+    # so new Facebook reviews are picked up
+    - cron: '0 5 */10 * *'
   workflow_dispatch:
 
 concurrency:
@@ -35,6 +36,8 @@ jobs:
           NUXT_GOOGLE_PLACE_ID: ${{ secrets.NUXT_GOOGLE_PLACE_ID }}
 
       - name: Upload to VentraIP
+        id: upload
+        continue-on-error: true
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -44,3 +47,22 @@ jobs:
           local-dir: ./.output/public/
           # The FTP account's home directory is public_html, so its root is "/"
           server-dir: /
+          timeout: 120000
+
+      # The FTP server occasionally times out; wait and try once more
+      - name: Wait before retry
+        if: steps.upload.outcome == 'failure'
+        run: sleep 60
+
+      - name: Upload to VentraIP (retry)
+        if: steps.upload.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./.output/public/
+          # The FTP account's home directory is public_html, so its root is "/"
+          server-dir: /
+          timeout: 120000
